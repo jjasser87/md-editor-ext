@@ -60,7 +60,27 @@ export function normalizeMarkdownOutput(md) {
   return out.length ? restoreRaw(out.join('\n')) + '\n' : '';
 }
 
-export function getExtensions({ placeholder = 'Start writing…', withPlaceholder = true } = {}) {
+export function getExtensions({ placeholder = 'Start writing…', withPlaceholder = true, imageResolver } = {}) {
+  // Keep the Markdown URL in the document while displaying a resolved local copy.
+  const ImageExtension = imageResolver ? Image.extend({
+    addNodeView() {
+      return ({ node }) => {
+        const dom = document.createElement('img');
+        let generation = 0;
+        const render = (current) => {
+          const mine = ++generation;
+          dom.alt = current.attrs.alt || '';
+          dom.title = current.attrs.title || '';
+          dom.removeAttribute('src');
+          Promise.resolve().then(() => imageResolver(current.attrs.src || '')).then((src) => {
+            if (mine === generation) dom.src = src;
+          }).catch((error) => { if (mine === generation) dom.title = 'Image unavailable: ' + error.message; });
+        };
+        render(node);
+        return { dom, update(next) { if (next.type !== node.type) return false; if (next.attrs.src !== node.attrs.src || next.attrs.alt !== node.attrs.alt || next.attrs.title !== node.attrs.title) render(next); node = next; return true; }, destroy() { generation++; } };
+      };
+    },
+  }) : Image;
   const exts = [
     StarterKit.configure({
       codeBlock: false, // replaced by CodeBlockLowlight
@@ -78,7 +98,7 @@ export function getExtensions({ placeholder = 'Start writing…', withPlaceholde
     SafeTable.configure({ resizable: false }),
     TaskList,
     TaskItem.configure({ nested: true, HTMLAttributes: { 'data-type': 'taskItem' } }),
-    Image.configure({ inline: false, allowBase64: true }),
+    ImageExtension.configure({ inline: false, allowBase64: true }),
     MermaidBlock, MathInline, MathBlock,
     RawBlock, RawInline, RawHtmlBlockParser, // verbatim raw HTML / footnotes / front matter (read-only chips)
     MarkdownFixed.configure({ markedOptions: { gfm: true, breaks: false } }),

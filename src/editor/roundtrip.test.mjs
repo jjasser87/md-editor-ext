@@ -134,7 +134,10 @@ for (const [name, md] of Object.entries({
   check('inline math node', has('a $x^2$ b\n', 'mathInline') && rt('a $x^2$ b\n') === 'a $x^2$ b\n');
   check('$$inline$$ keeps delimiter', rt('a $$x$$ b\n') === 'a $$x$$ b\n' && has('a $$x$$ b\n', 'mathInline'));
   check('block math node', has('$$x^2$$\n', 'mathBlock') && !has('$$x^2$$\n', 'mathInline'));
-  check('multiline block math node + exact', has(fx('18-math-multiline.md'), 'mathBlock') && rt(fx('18-math-multiline.md')) === fx('18-math-multiline.md'));
+  // The parser normalizes line endings; Windows checkouts may contain CRLF.
+  // Byte-exact editor preservation is checked separately below.
+  const multiline = fx('18-math-multiline.md').replace(/\r\n/g, '\n');
+  check('multiline block math node + exact', has(multiline, 'mathBlock') && rt(multiline) === multiline);
   check('block math interrupts a paragraph', (() => { const t = types('text\n$$\nx\n$$\n'); return t.includes('mathBlock'); })());
   for (const md of ['It costs $5 and $10.\n', 'between $5 and $10 there\n', '$ 5 $\n', 'a $x $ b\n', '20$ and $30\n', 'a $3.50 or $1,000 b\n', 'only $ one\n', '$5\n\n$10\n']) {
     check(`no math false positive: ${JSON.stringify(md)}`, !has(md, 'mathInline') && !has(md, 'mathBlock'), types(md).join());

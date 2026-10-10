@@ -10,7 +10,7 @@ import './print.css'; // @media print only (plus one display:none helper); must 
 
 const DEBOUNCE_MS = 250;
 
-export function createEditor(containerEl, { markdown = '', onChange, onWarnings, theme = 'light' } = {}) {
+export function createEditor(containerEl, { markdown = '', onChange, onWarnings, theme = 'light', imageResolver } = {}) {
   if (!containerEl) throw new Error('createEditor: container element required');
 
   const root = document.createElement('div');
@@ -68,7 +68,7 @@ export function createEditor(containerEl, { markdown = '', onChange, onWarnings,
 
   const editor = new Editor({
     element: wys,
-    extensions: getExtensions(),
+    extensions: getExtensions({ imageResolver }),
     content: '',
     contentType: 'markdown',
     onUpdate: () => { if (!silent) schedule(); },

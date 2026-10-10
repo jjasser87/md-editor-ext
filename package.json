@@ -4,6 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "desktop": "npm run build:desktop && electron desktop",
+    "build:desktop": "vite build --config vite.desktop.config.js",
+    "package:windows": "npm run build:desktop && node scripts/package-windows.mjs",
+    "test:desktop": "node --test tests/desktop/*.test.cjs",
+    "test:desktop:smoke": "npm run build:desktop && node tests/desktop/smoke.mjs",
     "build": "vite build",
     "dev": "vite build --watch",
     "zip": "node scripts/zip.mjs",
@@ -12,7 +17,11 @@
     "test:drive": "node tests/drive/api.test.mjs"
   },
   "devDependencies": {
+    "@playwright/test": "^1.64.0",
+    "electron": "^44.7.0",
+    "electron-builder": "^26.15.3",
     "jsdom": "^26.1.0",
+    "mdast-util-from-markdown": "^2.1.0",
     "vite": "^5.4.0"
   },
   "dependencies": {

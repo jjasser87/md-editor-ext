@@ -1,0 +1,25 @@
+appId: com.folio.markdown
+productName: Folio
+directories:
+  app: desktop
+  output: release
+files:
+  - main.cjs
+  - preload.cjs
+  - file-service.cjs
+  - images.cjs
+  - assets/**/*
+  - renderer/**/*
+  - '!node_modules/**/*'
+asar: true
+win:
+  icon: desktop/assets/folio.ico
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  artifactName: Folio-${version}-Windows-Setup.${ext}
+  shortcutName: Folio

@@ -1,0 +1,9 @@
+{
+  "name": "folio",
+  "productName": "Folio",
+  "version": "0.1.2",
+  "description": "A local Markdown writing app for Windows",
+  "author": "Folio contributors",
+  "private": true,
+  "main": "main.cjs"
+}
