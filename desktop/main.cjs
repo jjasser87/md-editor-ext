@@ -63,8 +63,13 @@ else {
       });
       return ['save', 'discard', 'cancel'][response];
     });
-    handle('folio:print', () => new Promise((resolve, reject) => {
-      window.webContents.print({ printBackground: true }, (success, reason) => success || /cancel/i.test(reason) ? resolve(success) : reject(new Error(reason)));
+    handle('folio:print', (_event, options = {}) => new Promise((resolve, reject) => {
+      const opts = { printBackground: true };
+      if (options.pageSize != null) opts.pageSize = options.pageSize;
+      if (options.landscape != null) opts.landscape = !!options.landscape;
+      if (options.margins) opts.margins = options.margins;
+      if (options.scaleFactor != null) opts.scaleFactor = options.scaleFactor;
+      window.webContents.print(opts, (success, reason) => success || /cancel/i.test(reason) ? resolve(success) : reject(new Error(reason)));
     }));
     window.once('ready-to-show', () => window.show());
     window.loadFile(page);

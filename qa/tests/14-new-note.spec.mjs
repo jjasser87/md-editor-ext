@@ -888,8 +888,10 @@ test.describe('H. regressions', () => {
     await t.click('.mdx-toolbar [data-cmd="source"]'); await expect.poll(() => t.evaluate(() => window.__mdwe.editor.isSourceMode())).toBe(true);
     await t.click('.mdx-toolbar [data-cmd="source"]'); await expect.poll(() => t.evaluate(() => window.__mdwe.editor.isSourceMode())).toBe(false);
     // Print (Ctrl+P and button)
-    await t.click('#btn-print'); await expect.poll(() => t.evaluate(() => window.__prints)).toBe(1);
-    await t.keyboard.press('Control+p'); await expect.poll(() => t.evaluate(() => window.__prints)).toBe(2);
+    await t.click('#btn-print'); await t.waitForSelector('#mdx-print-confirm', { state: 'visible' }); await t.click('#mdx-print-confirm');
+    await expect.poll(() => t.evaluate(() => window.__prints)).toBe(1);
+    await t.keyboard.press('Control+p'); await t.waitForSelector('#mdx-print-confirm', { state: 'visible' }); await t.click('#mdx-print-confirm');
+    await expect.poll(() => t.evaluate(() => window.__prints)).toBe(2);
     // Ctrl+S -> Save As (first time), suggestedName Untitled-1.md
     await t.keyboard.press('Control+s'); await expect.poll(() => t.evaluate(() => window.__fsa.writes.length)).toBe(1);
     expect(await t.evaluate(() => window.__fsa.saveAs)).toEqual(['Untitled-1.md']);

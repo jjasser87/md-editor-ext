@@ -137,6 +137,13 @@ const external = (r) => r.reqs.filter((u) => !/^(chrome-extension|blob|data):/.t
 const focusPM = async (p) => { await p.evaluate(() => window.__mdwe.editor.tiptap.commands.focus('end')); await p.waitForFunction(() => document.activeElement && document.activeElement.classList.contains('ProseMirror')); await p.waitForTimeout(60); };
 const setDark = async (p) => { if (await p.evaluate(() => document.documentElement.dataset.theme) !== 'dark') await p.click('#btn-theme'); await p.waitForFunction(() => document.documentElement.dataset.theme === 'dark' && document.querySelector('.mdx-root').dataset.theme === 'dark'); };
 const loadDoc = async (p, text, nodes = 0) => { await setMd(p, text); if (nodes) await rendered(p, nodes); await p.waitForTimeout(150); };
+/** Print / PDF now opens a page-size dialog first; confirm to continue (same as a user clicking Print). */
+const confirmPrintDialog = async (p) => {
+  await p.waitForSelector('#mdx-print-confirm', { state: 'visible', timeout: 8000 });
+  await p.click('#mdx-print-confirm');
+};
+const clickPrint = async (p) => { await p.click('#btn-print'); await confirmPrintDialog(p); };
+const chordPrint = async (p, chord = 'Control+p') => { await p.keyboard.press(chord); await confirmPrintDialog(p); };
 
 // ------------------------------------------------------------------ PDF helpers
 let SEQN = 0;
@@ -177,6 +184,37 @@ const FIELDS = {
 // A. page side + print media basics
 // =====================================================================================================================
 test.describe('A. print button, shortcut, print-media page shell', () => {
+  test('Print options dialog: presets, custom inches, A4 PDF page size via preferCSSPageSize', async ({ ext }) => {
+    const r = await openPrint(ext); const p = r.page;
+    await loadDoc(p, '# PageSize\n\nHello PAGEBODY\n');
+    await p.click('#btn-print');
+    await expect(p.locator('.mdx-print-dialog')).toBeVisible();
+    await expect(p.locator('#mdx-print-size')).toBeVisible();
+    await p.selectOption('#mdx-print-size', 'A4');
+    await p.click('#mdx-print-orient-landscape');
+    await p.click('#mdx-print-confirm'); await p.waitForTimeout(500);
+    expect(await prCalls(p)).toBe(1);
+    const applied = await p.evaluate(() => window.__mdwe.editor.getPrintPage());
+    expect(applied.size).toBe('A4'); expect(applied.orientation).toBe('landscape');
+    const css = await p.evaluate(() => document.getElementById('mdx-print-page-style')?.textContent || '');
+    expect(css).toMatch(/size:/); expect(css).toMatch(/margin:/);
+    // Custom 6.5x9
+    await p.click('#btn-print');
+    await p.selectOption('#mdx-print-size', 'CUSTOM');
+    await p.fill('#mdx-print-width', '6.5'); await p.fill('#mdx-print-height', '9');
+    await p.click('#mdx-print-orient-portrait');
+    await p.click('#mdx-print-confirm'); await p.waitForTimeout(400);
+    const custom = await p.evaluate(() => window.__mdwe.editor.getPrintPage());
+    expect(custom.size).toBe('CUSTOM'); expect(custom.widthIn).toBe(6.5); expect(custom.heightIn).toBe(9);
+    await p.evaluate(() => window.__mdwe.editor.setPrintPage({ size: 'A4', orientation: 'portrait' }));
+    const f = await makePdf(p, 'page-a4');
+    const info = execFileSync('pdfinfo', [f]).toString();
+    console.log('A4 pdfinfo:', info.split('\n').filter((l) => /Page size|Pages/.test(l)).join(' | '));
+    expect(info).toMatch(/Page size:\s+595\s+x\s+842\s+pts/i); // A4 in points
+    expect(pdfText(f)).toContain('PAGEBODY');
+    expect(clean(r)).toEqual([]);
+  });
+
   test('#btn-print exists, visible, enabled, has an accessible name, sits in the file bar; click calls window.print exactly once', async ({ ext }) => {
     const r = await openPrint(ext); const p = r.page;
     const b = p.locator('#btn-print');
@@ -186,9 +224,9 @@ test.describe('A. print button, shortcut, print-media page shell', () => {
     await expect(p.getByRole('button', { name: /print/i })).toHaveCount(1);
     expect(await b.evaluate((e) => e.closest('#filebar') !== null && e.tagName === 'BUTTON' && e.disabled === false)).toBe(true);
     expect(await prCalls(p)).toBe(0);
-    await b.click(); await p.waitForTimeout(500);
+    await clickPrint(p); await p.waitForTimeout(500);
     expect(await prCalls(p)).toBe(1);
-    await b.click(); await p.waitForTimeout(500);
+    await clickPrint(p); await p.waitForTimeout(500);
     expect(await prCalls(p), 'second click prints again (once per click)').toBe(2);
     expect(clean(r)).toEqual([]); expect(await csp(p)).toEqual([]);
   });
@@ -196,9 +234,9 @@ test.describe('A. print button, shortcut, print-media page shell', () => {
   test('Ctrl+P and Cmd+P (metaKey) from the main editor: print once each, default prevented; Ctrl+Shift+P / Alt+Ctrl+P do not print', async ({ ext }) => {
     const r = await openPrint(ext); const p = r.page;
     await loadDoc(p, '# T\n\nhello\n'); await focusPM(p);
-    await p.keyboard.press('Control+p'); await p.waitForTimeout(400);
+    await chordPrint(p, 'Control+p'); await p.waitForTimeout(400);
     expect(await prCalls(p)).toBe(1);
-    await p.keyboard.press('Meta+p'); await p.waitForTimeout(400);
+    await chordPrint(p, 'Meta+p'); await p.waitForTimeout(400);
     expect(await prCalls(p)).toBe(2);
     const k = await kd(p); console.log('Ctrl/Cmd+P keydown records:', JSON.stringify(k));
     expect(k.length).toBe(2);
@@ -218,9 +256,9 @@ test.describe('A. print button, shortcut, print-media page shell', () => {
       await loadDoc(p, DOCF, 3);
       await f.open(p);
       if (f.val !== null) { await p.locator(f.field).fill(f.val); } else { await p.locator(f.field).press('End'); await p.keyboard.type(' QP4'); }
-      await p.keyboard.press('Control+p'); await p.waitForTimeout(500);
+      await chordPrint(p, 'Control+p'); await p.waitForTimeout(500);
       const c1 = await prCalls(p);
-      await p.keyboard.press('Meta+p'); await p.waitForTimeout(500);
+      await chordPrint(p, 'Meta+p'); await p.waitForTimeout(500);
       const kk = await kd(p);
       const now = await md(p);
       res[k] = { calls: await prCalls(p), after1: c1, dp: kk.map((x) => x.dp), hasEdit: now.includes(f.val === null ? 'QP4' : f.expect), errors: clean(r) };
@@ -251,7 +289,7 @@ test.describe('A. print button, shortcut, print-media page shell', () => {
     expect(await prCalls(p), 'native chords never print').toBe(0);
     // Ctrl+P is not confused with Ctrl+S / Ctrl+O
     const s0 = await p.evaluate(() => ({ w: window.__fsa.writes.length, o: window.__fsa.opens, sa: window.__fsa.saveAsCalls }));
-    await focusPM(p); await p.keyboard.press('Control+p'); await p.waitForTimeout(500);
+    await focusPM(p); await chordPrint(p, 'Control+p'); await p.waitForTimeout(500);
     const s1 = await p.evaluate(() => ({ w: window.__fsa.writes.length, o: window.__fsa.opens, sa: window.__fsa.saveAsCalls }));
     expect(s1).toEqual(s0); expect(r.downloads).toEqual([]); expect(await prCalls(p)).toBe(1);
     expect(clean(r)).toEqual([]);
@@ -265,15 +303,17 @@ test.describe('A. print button, shortcut, print-media page shell', () => {
       const ed = window.__mdwe.editor; const orig = ed.prepareForPrint.bind(ed);
       ed.prepareForPrint = async () => { window.__pr.log.push('prep-start'); await new Promise((r) => setTimeout(r, 400)); await orig(); window.__pr.log.push('prep-end'); };
     });
-    await p.click('#btn-print'); await p.waitForTimeout(900);
+    await clickPrint(p); await p.waitForTimeout(900);
     expect(await prLog(p)).toEqual(['prep-start', 'prep-end', 'print']);
     await p.evaluate(() => { window.__pr.log.length = 0; window.__pr.calls = 0; });
-    await focusPM(p); await p.keyboard.press('Control+p'); await p.keyboard.press('Control+p'); await p.click('#btn-print'); await p.waitForTimeout(1200);
+    // Open dialog once, confirm, then spam Ctrl+P/click while preparing — dialog re-entry is blocked and print is guarded.
+    await focusPM(p); await p.keyboard.press('Control+p'); await confirmPrintDialog(p);
+    await p.keyboard.press('Control+p'); await p.click('#btn-print'); await p.waitForTimeout(1200);
     console.log('rapid triple print log:', JSON.stringify(await prLog(p)));
     expect(await prCalls(p), 're-entrancy guard: one print for overlapping requests').toBe(1);
     // reject
     await p.evaluate(() => { window.__pr.log.length = 0; window.__pr.calls = 0; window.__mdwe.editor.prepareForPrint = async () => { throw new Error('boom'); }; });
-    await p.click('#btn-print'); await p.waitForTimeout(500);
+    await clickPrint(p); await p.waitForTimeout(500);
     expect(await prCalls(p)).toBe(1);
     await expect(p.locator('#status')).toContainText('Print preparation failed');
     expect(r.errors.filter((e) => !/boom/.test(e))).toEqual([]);
@@ -282,8 +322,8 @@ test.describe('A. print button, shortcut, print-media page shell', () => {
   test('print with an empty document does not crash (button, Ctrl+P, PDF) and prints no UI text', async ({ ext }) => {
     const r = await openPrint(ext); const p = r.page;
     await loadDoc(p, '');
-    await p.click('#btn-print'); await p.waitForTimeout(400);
-    await p.evaluate(() => window.__mdwe.editor.focus()); await p.keyboard.press('Control+p'); await p.waitForTimeout(400);
+    await clickPrint(p); await p.waitForTimeout(400);
+    await p.evaluate(() => window.__mdwe.editor.focus()); await chordPrint(p, 'Control+p'); await p.waitForTimeout(400);
     expect(await prCalls(p)).toBe(2);
     const f = await makePdf(p, 'empty');
     const t = pdfText(f); console.log('empty doc PDF pages', pdfPages(f), 'text', JSON.stringify(t.trim()));
@@ -337,8 +377,8 @@ test.describe('A. print button, shortcut, print-media page shell', () => {
       if (mode === 'error') await expect(p.locator('.gdui-dialog')).toContainText(/quota|Rate|limit/i);
       else await expect(p.locator('.gdui-dialog .gdui-row')).toHaveCount(1);
       const dlgText = (await p.locator('.gdui-dialog').innerText()).slice(0, 60);
-      await p.evaluate(() => document.getElementById('btn-print').click()); await p.waitForTimeout(500); // real click blocked by the modal overlay
-      await p.keyboard.press('Control+p'); await p.waitForTimeout(500);
+      await p.evaluate(() => document.getElementById('btn-print').click()); await p.waitForTimeout(300); // real click blocked by the modal overlay
+      await p.keyboard.press('Control+p'); await confirmPrintDialog(p); await p.waitForTimeout(500);
       const calls = await prCalls(p);
       await p.emulateMedia({ media: 'print' });
       const d = { overlay: await disp(p, '.gdui-overlay'), dialog: await disp(p, '.gdui-dialog'), bar: await disp(p, '#filebar') };
@@ -418,7 +458,7 @@ test.describe('B. content in the PDF', () => {
     const r = await openPrint(ext); const p = r.page;
     await loadDoc(p, '# Errors ERRTOP\n\n' + fence(BAD_MM) + '\n\nBetween BETWEENTXT.\n\n$$\\frac{$$\n\nInline $\\undefinedcmd$ done.\n\nAfter AFTERTXT.\n', 3);
     await expect(p.locator('.mdx-error')).toHaveCount(3);
-    await p.click('#btn-print'); await p.waitForTimeout(400); expect(await prCalls(p)).toBe(1);
+    await clickPrint(p); await p.waitForTimeout(400); expect(await prCalls(p)).toBe(1);
     const f = await makePdf(p, 'errors'); const t = norm(pdfText(f)); raster(f, 'errors', 70);
     console.log('error PDF text:', t.slice(0, 500));
     for (const s of ['ERRTOP', 'BETWEENTXT', 'AFTERTXT']) expect(t).toContain(s);
@@ -622,7 +662,7 @@ test.describe('E. long document', () => {
     for (const l of ['GDELT 2.0 Event Database', 'Hello Bob', 'Big 200 A', 'Big 280 C']) expect(compact(T)).toContain(compact(l));
     expect(await md(p)).toBe(doc); expect(clean(r)).toEqual([]);
     // button path is quick too
-    await p.click('#btn-print'); await p.waitForTimeout(500); expect(await prCalls(p)).toBe(1);
+    await clickPrint(p); await p.waitForTimeout(500); expect(await prCalls(p)).toBe(1);
   });
 });
 
@@ -635,7 +675,7 @@ test.describe('F. whole-document Source mode', () => {
     const SRC = '# Source Title SRCT\n\nSome **bold** text with [a link](https://example.com/s) and `code`.\n\n- item one\n- item two\n\n```js\nconst x = 1;\n```\n\n| a | b |\n| - | - |\n| 1 | 2 |\n';
     await loadDoc(p, SRC);
     await p.evaluate(() => window.__mdwe.editor.setSourceMode(true)); await expect(p.locator('.mdx-source')).toBeVisible();
-    await p.locator('.mdx-source').click(); await p.keyboard.press('Control+p'); await p.waitForTimeout(500);
+    await p.locator('.mdx-source').click(); await chordPrint(p, 'Control+p'); await p.waitForTimeout(500);
     expect(await prCalls(p)).toBe(1);
     await p.emulateMedia({ media: 'print' });
     const d = await p.evaluate(() => { const pre = document.querySelector('pre.mdx-print-source'); const cs = pre && getComputedStyle(pre); return { pre: cs && cs.display, family: cs && cs.fontFamily, text: pre && pre.textContent, ta: getComputedStyle(document.querySelector('.mdx-source')).display, wys: getComputedStyle(document.querySelector('.mdx-wysiwyg')).display, toolbar: getComputedStyle(document.querySelector('.mdx-toolbar')).display, ws: cs && cs.whiteSpace }; });
@@ -713,7 +753,7 @@ test.describe('H. safety', () => {
       await settle(p);
       const snap = async () => ({ md: await md(p), mod: await p.evaluate(() => window.__mdwe.editor.isModified()), st: await p.evaluate(() => ({ dirty: window.__mdwe.state.dirty, savedText: window.__mdwe.state.savedText, name: window.__mdwe.state.name })), draft: await storageGet(p, 'mdwe.draft'), title: await p.title(), fname: await p.locator('#filename').getAttribute('class') });
       const b = await snap();
-      await p.click('#btn-print'); await p.waitForTimeout(500);
+      await clickPrint(p); await p.waitForTimeout(500);
       await p.evaluate(() => window.dispatchEvent(new Event('beforeprint'))); await p.emulateMedia({ media: 'print' });
       const f = await makePdf(p, 'safety-' + (dark ? 'dark' : 'light'), { prepare: true });
       await p.emulateMedia({ media: null }); await p.evaluate(() => window.dispatchEvent(new Event('afterprint')));
@@ -735,7 +775,7 @@ test.describe('H. safety', () => {
     await focusPM(p); await p.keyboard.type(' EDITED'); await p.waitForTimeout(1200);
     const before = { md: await md(p), draft: await storageGet(p, 'mdwe.draft.file'), cls: await p.locator('#filename').getAttribute('class') };
     expect(before.cls).toContain('dirty'); expect(before.draft).toBeTruthy();
-    await p.click('#btn-print'); await p.keyboard.press('Control+p'); await p.waitForTimeout(800);
+    await clickPrint(p); await chordPrint(p, 'Control+p'); await p.waitForTimeout(800);
     const f = await makePdf(p, 'dirty'); expect(pdfText(f)).toContain('EDITED');
     await p.waitForTimeout(1000);
     const after = { md: await md(p), draft: await storageGet(p, 'mdwe.draft.file'), cls: await p.locator('#filename').getAttribute('class') };
@@ -747,7 +787,7 @@ test.describe('H. safety', () => {
     const r = await openPrint(ext); const p = r.page;
     await loadDoc(p, DOC_CONTENT, 4); await setDark(p);
     const n0 = r.reqs.length;
-    await p.click('#btn-print'); await p.keyboard.press('Control+p');
+    await clickPrint(p); await chordPrint(p, 'Control+p');
     await p.evaluate(() => window.__mdwe.editor.setPrintLinks(true));
     await makePdf(p, 'net-1');
     await p.evaluate(() => { window.__mdwe.editor.setPrintLinks(false); window.__mdwe.editor.setSourceMode(true); });
@@ -769,7 +809,7 @@ test.describe('H. safety', () => {
     const assets = fs.readdirSync(path.join(EXT, 'editor', 'assets')).filter((x) => /^index-.*\.js$/.test(x)); console.log('index bundles:', assets);
     expect(assets.length, 'only one index bundle').toBe(1);
     const js = fs.readFileSync(path.join(EXT, 'editor', 'assets', assets[0]), 'utf8');
-    expect(js).toContain('prepareForPrint'); expect(js).toContain('setPrintLinks');
+    expect(js).toContain('prepareForPrint'); expect(js).toContain('setPrintLinks'); expect(js).toContain('setPrintPage');
     expect(js).not.toMatch(/\beval\(|new Function\(/);
     const css = fs.readdirSync(path.join(EXT, 'editor', 'assets')).filter((x) => /^index-.*\.css$/.test(x)).map((x) => fs.readFileSync(path.join(EXT, 'editor', 'assets', x), 'utf8')).join('\n');
     expect(css).toMatch(/@media print/); expect(css).not.toMatch(/url\(\s*['"]?https?:/);

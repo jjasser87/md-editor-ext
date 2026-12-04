@@ -4,6 +4,7 @@ import { getExtensions, normalizeMarkdownOutput } from './extensions.js';
 import { detectWarnings } from './markdown-fixes.js';
 import { createToolbar } from './toolbar.js';
 import { flushEdits, refreshTheme, prepareNodesForPrint, swapNodesForPrint, restoreNodesAfterPrint } from './mermaid-math.js';
+import { applyPrintPageStyle, normalizePrintPage, defaultPrintPage, printPageElectronOptions } from './print-page.js';
 import 'katex/dist/katex.min.css'; // bundled locally by Vite (fonts emitted next to the CSS, relative url())
 import './editor.css';
 import './print.css'; // @media print only (plus one display:none helper); must come after editor.css
@@ -155,6 +156,16 @@ export function createEditor(containerEl, { markdown = '', onChange, onWarnings,
   function afterPrint() { leavePrint(); }
   /** Append " (url)" after http(s)/mailto links in print output. */
   function setPrintLinks(on) { if (on) root.setAttribute('data-print-links', ''); else root.removeAttribute('data-print-links'); }
+  // Page size / margins / scale for print & Save as PDF (see print-page.js). Defaults to Letter.
+  let printPage = defaultPrintPage();
+  applyPrintPageStyle(printPage);
+  function setPrintPage(page) {
+    printPage = applyPrintPageStyle(normalizePrintPage(page));
+    return printPage;
+  }
+  function getPrintPage() { return { ...printPage, margins: { ...printPage.margins } }; }
+  /** Electron webContents.print options derived from the current page setup. */
+  function getPrintElectronOptions() { return printPageElectronOptions(printPage); }
 
   function setSourceMode(on) {
     on = !!on;
@@ -190,6 +201,9 @@ export function createEditor(containerEl, { markdown = '', onChange, onWarnings,
     prepareForPrint,
     afterPrint,
     setPrintLinks,
+    setPrintPage,
+    getPrintPage,
+    getPrintElectronOptions,
     isPrinting: () => printing,
     isSourceMode: () => sourceMode,
     destroy() {

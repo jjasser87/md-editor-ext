@@ -1,0 +1,157 @@
+/* Print / PDF options dialog (page size, margins, scale). Hidden when printing. */
+.mdx-print-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 1100; /* above Drive UI overlays (z-index 1000) so Print still works with a dialog open */
+}
+.mdx-print-dialog {
+  width: min(420px, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+  padding: 16px 18px 14px;
+  border-radius: 10px;
+  background: var(--bar-bg, #f3f4f6);
+  color: var(--bar-fg, #111827);
+  border: 1px solid var(--bar-border, #d1d5db);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  font: 14px/1.4 system-ui, sans-serif;
+}
+.mdx-print-dialog h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.mdx-print-hint {
+  margin: 0 0 14px;
+  opacity: 0.7;
+  font-size: 12px;
+}
+.mdx-print-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mdx-print-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mdx-print-row > label,
+.mdx-print-fieldset > legend {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.mdx-print-row select,
+.mdx-print-row input[type="number"],
+.mdx-print-custom input[type="number"] {
+  padding: 6px 8px;
+  border: 1px solid var(--bar-border, #d1d5db);
+  border-radius: 6px;
+  background: var(--btn-bg, #fff);
+  color: inherit;
+  font: inherit;
+}
+.mdx-print-orient {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.mdx-print-orient label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 400;
+  font-size: 13px;
+  cursor: pointer;
+}
+.mdx-print-custom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mdx-print-custom[hidden] {
+  display: none !important;
+}
+.mdx-print-custom input {
+  width: 5.5rem;
+}
+.mdx-print-custom span {
+  opacity: 0.65;
+  font-size: 12px;
+}
+.mdx-print-fieldset {
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--bar-border, #d1d5db);
+  border-radius: 8px;
+  min-width: 0;
+}
+.mdx-print-margins {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.mdx-print-margins label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.mdx-print-margins input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--bar-border, #d1d5db);
+  border-radius: 6px;
+  background: var(--btn-bg, #fff);
+  color: inherit;
+  font: inherit;
+}
+.mdx-print-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 12px;
+  min-height: 1.2em;
+}
+.mdx-print-error:empty {
+  display: none;
+}
+.mdx-print-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+.mdx-print-actions button {
+  padding: 6px 12px;
+  border: 1px solid var(--bar-border, #d1d5db);
+  border-radius: 6px;
+  background: var(--btn-bg, #fff);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.mdx-print-actions button:hover {
+  border-color: var(--accent, #2563eb);
+}
+.mdx-print-actions button.mdx-print-primary {
+  background: var(--accent, #2563eb);
+  border-color: var(--accent, #2563eb);
+  color: #fff;
+}
+.mdx-print-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media print {
+  .mdx-print-overlay { display: none !important; }
+}

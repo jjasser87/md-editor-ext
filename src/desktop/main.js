@@ -2,6 +2,8 @@ import { createEditor } from '../editor/index.js';
 import '../page/page.css';
 import './style.css';
 import { imageReferences, rewriteImages } from './image-markdown.js';
+import { openPrintDialog } from '../editor/print-dialog.js';
+import { readStoredPrintPage, writeStoredPrintPage, formatPrintPage, printPageElectronOptions } from '../editor/print-page.js';
 
 const api = window.folio;
 const $ = (id) => document.getElementById(id);
@@ -25,6 +27,7 @@ function resolveImage(src) {
 const editor = createEditor($('editor-host'), { markdown: '', theme, onChange: changed,
   imageResolver: resolveImage,
 });
+editor.setPrintPage?.(readStoredPrintPage(localStorage));
 const dirty = () => editor.getMarkdown() !== baseline;
 
 function changed() {
@@ -91,9 +94,19 @@ const actions = {
   save: () => save(),
   saveas: () => save(true),
   print: async () => {
+    const chosen = await openPrintDialog({
+      initial: editor.getPrintPage?.() || readStoredPrintPage(localStorage),
+      theme,
+    });
+    if (!chosen) return;
+    writeStoredPrintPage(localStorage, chosen);
+    editor.setPrintPage?.(chosen);
     await Promise.allSettled([...pendingImages]);
     await Promise.allSettled([...document.querySelectorAll('#editor-host img')].map((image) => image.decode()));
-    await editor.prepareForPrint?.(); await api.print();
+    await editor.prepareForPrint?.();
+    const opts = editor.getPrintElectronOptions?.() || printPageElectronOptions(chosen);
+    await api.print(opts);
+    status('Print layout: ' + formatPrintPage(chosen));
   },
 };
 for (const [key, action] of Object.entries(actions)) $('btn-' + key).onclick = () => run(action);

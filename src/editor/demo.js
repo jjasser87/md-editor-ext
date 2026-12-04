@@ -1,5 +1,7 @@
 // Standalone demo: `npx vite src/editor` (dev server) or `npx vite build --config ...` — no extension APIs used.
 import { createEditor } from './index.js';
+import { openPrintDialog } from './print-dialog.js';
+import { readStoredPrintPage, writeStoredPrintPage } from './print-page.js';
 
 const SAMPLE = `# Demo
 
@@ -45,7 +47,16 @@ const ed = createEditor($('host'), {
 });
 $('theme').onclick = () => { theme = theme === 'light' ? 'dark' : 'light'; ed.setTheme(theme); document.body.style.colorScheme = theme; };
 $('dump').onclick = () => console.log(ed.getMarkdown());
-$('print').onclick = async () => { await ed.prepareForPrint(); window.print(); }; // same call order as the extension's Print button
+$('print').onclick = async () => {
+  const chosen = await openPrintDialog({ initial: ed.getPrintPage?.() || readStoredPrintPage(localStorage), theme });
+  if (!chosen) return;
+  writeStoredPrintPage(localStorage, chosen);
+  ed.setPrintPage?.(chosen);
+  await ed.prepareForPrint();
+  window.print();
+};
 $('plinks').onchange = (e) => ed.setPrintLinks(e.target.checked);
 window.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p') { e.preventDefault(); $('print').click(); } });
+// Restore last print page setup so demo PDF matches prior choice.
+ed.setPrintPage?.(readStoredPrintPage(localStorage));
 window.demoEditor = ed;

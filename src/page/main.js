@@ -4,6 +4,8 @@ import { createDriveApi } from '../drive/api.js';
 import { openDriveDialog, saveToDriveDialog, confirmConflict, createDriveStatus, statusForError } from '../drive-ui/index.js';
 
 import { SLOT_PREFIX, LEGACY_KEYS, holdSlot, holdNumber, claimedEarlierElsewhere, allocNumber, openDraftsDialog, countDrafts } from './drafts.js';
+import { openPrintDialog } from '../editor/print-dialog.js';
+import { readStoredPrintPage, writeStoredPrintPage, formatPrintPage } from '../editor/print-page.js';
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = 'mdwe.draft';           // untitled (never opened/saved) document
@@ -112,15 +114,30 @@ function doDownload() {
   setStatus('Downloaded');
 }
 
-// Print / Save as PDF: Chrome's print dialog offers "Save as PDF", so window.print() needs no permission or library.
+// Print / Save as PDF: options dialog (page size / margins / scale) then Chrome's print dialog ("Save as PDF").
 let printing = false;
+let printDialogOpen = false;
 async function doPrint() {
-  if (printing) return;
+  if (printing || printDialogOpen) return;
+  printDialogOpen = true;
+  let chosen = null;
+  try {
+    chosen = await openPrintDialog({
+      initial: editor.getPrintPage ? editor.getPrintPage() : readStoredPrintPage(localStorage),
+      theme: state.theme,
+    });
+  } finally {
+    printDialogOpen = false;
+  }
+  if (!chosen) return;
+  writeStoredPrintPage(localStorage, chosen);
+  if (editor.setPrintPage) editor.setPrintPage(chosen);
   printing = true;
   try { if (editor.prepareForPrint) await editor.prepareForPrint(); } // let diagrams/equations finish rendering first
   catch (e) { setStatus('Print preparation failed: ' + e.message, 4000); }
   finally { printing = false; }
   window.print();
+  setStatus('Print layout: ' + formatPrintPage(chosen), 3500);
 }
 
 // ---------- Google Drive ----------
@@ -219,6 +236,7 @@ async function init() {
   document.documentElement.dataset.theme = theme; state.theme = theme;
 
   editor = createEditor($('editor-host'), { markdown: '', onChange, theme });
+  if (editor.setPrintPage) editor.setPrintPage(readStoredPrintPage(localStorage));
   applyTheme(theme);
   driveStatus = createDriveStatus($('drive-status'));
   const innerSrc = document.querySelector('.mdx-toolbar [data-cmd="source"]');
