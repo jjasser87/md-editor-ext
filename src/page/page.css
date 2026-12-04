@@ -20,7 +20,7 @@ body { display: flex; flex-direction: column; font: 14px/1.4 system-ui, sans-ser
 @media print {
   html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
   body { display: block; }
-  .drafts-overlay, #filebar, #dropzone, #drive-status, #status, .gdui-overlay, .gdui-dialog { display: none !important; }
+  .drafts-overlay, .mdx-print-overlay, #filebar, #dropzone, #drive-status, #status, .gdui-overlay, .gdui-dialog { display: none !important; }
   #editor-host { overflow: visible !important; height: auto !important; min-height: 0; flex: none; }
 }
 

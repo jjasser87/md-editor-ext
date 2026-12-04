@@ -1,7 +1,9 @@
 /* Print / Save-as-PDF stylesheet (Editor Dev). Prints ONLY the rendered document, always in light colors.
    Loaded after editor.css (import order in index.js). Page-shell chrome is hidden by the generic rule below, so it keeps working
-   even if the shell gains new elements. See EDITOR_NOTES.md "Print". */
-@page { margin: 18mm; }
+   even if the shell gains new elements. See EDITOR_NOTES.md "Print".
+   @page size + margins are set at runtime by applyPrintPageStyle() (src/editor/print-page.js); the rule below is the fallback. */
+@page { size: letter; margin: 0.7in 0.72in 0.72in 0.72in; }
+:root { --mdx-print-scale: 1; }
 
 /* the editor's own print-only helper is invisible on screen */
 .mdx-print-source { display: none; }
@@ -28,7 +30,8 @@
   .mdx-root, .mdx-root * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
   /* ---- 2. layout: full page box, no editor chrome ---- */
-  .mdx-root { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; background: #fff !important; color: #000 !important; font-size: 11pt; line-height: 1.5; }
+  /* --mdx-print-scale is set by applyPrintPageStyle (25–200%); Chromium honors zoom in print. */
+  .mdx-root { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; background: #fff !important; color: #000 !important; font-size: 11pt; line-height: 1.5; zoom: var(--mdx-print-scale, 1); }
   .mdx-body { overflow: visible !important; height: auto !important; flex: none !important; }
   .mdx-root.mdx-source-mode .mdx-body { overflow: visible !important; }
   .mdx-wysiwyg { max-width: none !important; width: auto !important; margin: 0 !important; padding: 0 !important; }

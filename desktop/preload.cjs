@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld('folio', {
   prepareSave: (token, name, sources, as) => ipcRenderer.invoke('folio:prepare-save', token, name, sources, as),
   image: (token, src) => ipcRenderer.invoke('folio:image', token, src),
   confirm: () => ipcRenderer.invoke('folio:confirm'),
-  print: () => ipcRenderer.invoke('folio:print'),
+  print: (options) => ipcRenderer.invoke('folio:print', options || {}),
   onClose: (callback) => ipcRenderer.on('folio:close-request', () => callback()),
   close: () => ipcRenderer.send('folio:close-approved'),
 });
