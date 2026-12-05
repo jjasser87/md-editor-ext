@@ -15,7 +15,8 @@
     "release": "npm run build && npm run zip",
     "set-client-id": "node scripts/set-client-id.mjs",
     "test:drive": "node tests/drive/api.test.mjs",
-    "test:print-page": "node --test tests/editor/print-page.test.mjs"
+    "test:print-page": "node --test tests/editor/print-page.test.mjs",
+    "test:local-images": "node --test tests/page/local-images.test.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.0",

@@ -38,6 +38,64 @@ test('remote image in markdown triggers a network request when document is opene
   expect(reqs.length).toBeGreaterThanOrEqual(0);
 });
 
+test('[BUG-13] ?src=file:// relative images resolve against the document directory and display', async ({ ext }) => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6aAAAAAElFTkSuQmCC', 'base64');
+  const mdUrl = 'file:///tmp/mdwe-local-img/note.md';
+  const imgUrl = 'file:///tmp/mdwe-local-img/img/dot.png';
+  const body = '# Local images\n\n![dot](./img/dot.png)\n\nAlso: ![same](img/dot.png)\n';
+  const r = await openEditor(ext, {
+    query: '?src=' + encodeURIComponent(mdUrl),
+    init: ({ map }) => {
+      const of = window.fetch.bind(window);
+      window.fetch = async (u, ...a) => {
+        u = String(u);
+        if (u in map) {
+          const item = map[u];
+          return new Response(Uint8Array.from(atob(item.b64), (c) => c.charCodeAt(0)), {
+            status: 200,
+            headers: { 'content-type': item.type },
+          });
+        }
+        if (u.startsWith('file://')) return new Response('nf', { status: 404 });
+        return of(u, ...a);
+      };
+    },
+    arg: {
+      map: {
+        [mdUrl]: { b64: Buffer.from(body, 'utf8').toString('base64'), type: 'text/markdown' },
+        [imgUrl]: { b64: png.toString('base64'), type: 'image/png' },
+      },
+    },
+  });
+  await r.page.waitForFunction(() => window.__mdwe?.state?.sourceUrl?.startsWith('file:'));
+  await r.page.waitForFunction(() => {
+    const imgs = [...document.querySelectorAll('#editor-host img')].filter((img) => img.getAttribute('alt') === 'dot' || img.getAttribute('alt') === 'same');
+    return imgs.length >= 2 && imgs.every((img) => /^blob:/.test(img.currentSrc || img.src));
+  }, null, { timeout: 8000 });
+  const info = await r.page.evaluate(() => {
+    const imgs = [...document.querySelectorAll('#editor-host img')].filter((img) => img.alt === 'dot' || img.alt === 'same');
+    return {
+      sourceUrl: window.__mdwe.state.sourceUrl,
+      md: window.__mdwe.editor.getMarkdown(),
+      srcs: imgs.map((img) => img.currentSrc || img.src),
+      natural: imgs.map((img) => ({ w: img.naturalWidth, h: img.naturalHeight, complete: img.complete })),
+    };
+  });
+  expect(info.sourceUrl).toBe(mdUrl);
+  expect(info.md).toContain('./img/dot.png');
+  expect(info.srcs.every((s) => /^blob:/.test(s))).toBe(true);
+  expect(info.natural.every((n) => n.complete && n.w > 0 && n.h > 0)).toBe(true);
+  // Path traversal must not produce a successful image load
+  await setMd(r.page, '![nope](../escape.png)\n');
+  await r.page.waitForTimeout(400);
+  const bad = await r.page.evaluate(() => {
+    const img = document.querySelector('#editor-host img[alt="nope"]');
+    return img ? { src: img.getAttribute('src'), title: img.title || '' } : null;
+  });
+  expect(bad?.src == null || bad.src === '').toBe(true);
+  expect(bad?.title || '').toMatch(/document folder|unavailable/i);
+});
+
 test('[BUG-8] task list layout: checkbox and text on the same line (light + dark)', async ({ ext }) => {
   const r = await openEditor(ext);
   const { page } = r;
