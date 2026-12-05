@@ -38,6 +38,80 @@ test('remote image in markdown triggers a network request when document is opene
   expect(reqs.length).toBeGreaterThanOrEqual(0);
 });
 
+test('[BUG-13b] Open+directory handle resolves nested relative images (images/foo.png, ./subdir/img.png)', async ({ ext }) => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6aAAAAAElFTkSuQmCC', 'base64');
+  const body = '# Nested\n\n![nest](images/foo.png)\n\n![sub](./subdir/img.png)\n';
+  const r = await openEditor(ext, {
+    init: ({ pngB64, body }) => {
+      const pngBytes = Uint8Array.from(atob(pngB64), (c) => c.charCodeAt(0));
+      const mkFile = (name, bytes, type) => ({
+        kind: 'file',
+        name,
+        getFile: async () => new File([bytes], name, { type }),
+        getDirectoryHandle: async () => { throw new Error('not a dir'); },
+        getFileHandle: async () => { throw new Error('not nested here'); },
+      });
+      const imagesDir = {
+        kind: 'directory',
+        name: 'images',
+        getDirectoryHandle: async (n) => { throw new Error('no ' + n); },
+        getFileHandle: async (n) => {
+          if (n === 'foo.png') return mkFile('foo.png', pngBytes, 'image/png');
+          throw new Error('missing ' + n);
+        },
+      };
+      const subdir = {
+        kind: 'directory',
+        name: 'subdir',
+        getDirectoryHandle: async (n) => { throw new Error('no ' + n); },
+        getFileHandle: async (n) => {
+          if (n === 'img.png') return mkFile('img.png', pngBytes, 'image/png');
+          throw new Error('missing ' + n);
+        },
+      };
+      const dirHandle = {
+        kind: 'directory',
+        name: 'doc-folder',
+        getDirectoryHandle: async (n) => {
+          if (n === 'images') return imagesDir;
+          if (n === 'subdir') return subdir;
+          throw new Error('missing dir ' + n);
+        },
+        getFileHandle: async (n) => { throw new Error('missing file ' + n); },
+      };
+      const mdHandle = {
+        kind: 'file',
+        name: 'note.md',
+        getFile: async () => new File([body], 'note.md', { type: 'text/markdown' }),
+        queryPermission: async () => 'granted',
+        requestPermission: async () => 'granted',
+        createWritable: async () => ({ write: async () => {}, close: async () => {} }),
+      };
+      window.showOpenFilePicker = async () => [mdHandle];
+      window.showDirectoryPicker = async () => dirHandle;
+      window.__fsaNested = { dirHandle };
+    },
+    arg: { pngB64: png.toString('base64'), body },
+  });
+  await r.page.locator('#btn-open').click();
+  await r.page.waitForFunction(() => window.__mdwe?.state?.dirHandle);
+  await r.page.waitForFunction(() => {
+    const imgs = [...document.querySelectorAll('#editor-host img')].filter((img) => img.alt === 'nest' || img.alt === 'sub');
+    return imgs.length >= 2 && imgs.every((img) => /^blob:/.test(img.currentSrc || img.src) && img.naturalWidth > 0);
+  }, null, { timeout: 8000 });
+  const info = await r.page.evaluate(() => ({
+    md: window.__mdwe.editor.getMarkdown(),
+    hasDir: !!window.__mdwe.state.dirHandle,
+    imgs: [...document.querySelectorAll('#editor-host img')].map((img) => ({
+      alt: img.alt, blob: /^blob:/.test(img.currentSrc || img.src), w: img.naturalWidth,
+    })),
+  }));
+  expect(info.hasDir).toBe(true);
+  expect(info.md).toContain('images/foo.png');
+  expect(info.md).toContain('./subdir/img.png');
+  expect(info.imgs.filter((i) => i.alt === 'nest' || i.alt === 'sub').every((i) => i.blob && i.w > 0)).toBe(true);
+});
+
 test('[BUG-13] ?src=file:// relative images resolve against the document directory and display', async ({ ext }) => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6aAAAAAElFTkSuQmCC', 'base64');
   const mdUrl = 'file:///tmp/mdwe-local-img/note.md';

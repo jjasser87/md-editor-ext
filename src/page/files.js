@@ -1,11 +1,28 @@
 // File I/O: File System Access API with graceful fallbacks (input/download).
+import { markdownHasRelativeImages } from '../shared/local-image-url.js';
+
 const PICKER_TYPES = [{ description: 'Markdown', accept: { 'text/markdown': ['.md', '.markdown', '.mdown'], 'text/plain': ['.txt'] } }];
 export const hasFSA = () => typeof window.showOpenFilePicker === 'function';
+
+/** Ask for the document folder so nested relative images (images/foo.png) can be read. Cancel is OK. */
+async function maybePickDocumentDirectory(fileHandle, text) {
+  if (!fileHandle || !markdownHasRelativeImages(text)) return null;
+  if (typeof window.showDirectoryPicker !== 'function') return null;
+  try {
+    // startIn: fileHandle opens the picker in that file's parent folder.
+    return await window.showDirectoryPicker({ id: 'mdwe-local-images', startIn: fileHandle });
+  } catch (e) {
+    if (e && e.name === 'AbortError') return null;
+    throw e;
+  }
+}
 
 export async function openWithPicker() {
   const [handle] = await window.showOpenFilePicker({ types: PICKER_TYPES, multiple: false });
   const file = await handle.getFile();
-  return { handle, name: file.name, text: await file.text() };
+  const text = await file.text();
+  const dirHandle = await maybePickDocumentDirectory(handle, text);
+  return { handle, name: file.name, text, dirHandle };
 }
 
 export async function openWithInput(inputEl) {
@@ -14,14 +31,14 @@ export async function openWithInput(inputEl) {
       const f = inputEl.files && inputEl.files[0];
       inputEl.value = '';
       if (!f) return reject(new DOMException('No file', 'AbortError'));
-      resolve({ handle: null, name: f.name, text: await f.text() });
+      resolve({ handle: null, name: f.name, text: await f.text(), dirHandle: null });
     };
     inputEl.click();
   });
 }
 
 export async function readFileObject(file) {
-  return { handle: null, name: file.name, text: await file.text() };
+  return { handle: null, name: file.name, text: await file.text(), dirHandle: null };
 }
 
 // Drag-drop: prefer a handle (so Save writes back to the same file).
@@ -32,7 +49,18 @@ export async function readDropItem(dt) {
       const h = await item.getAsFileSystemHandle();
       if (h && h.kind === 'file') {
         const file = await h.getFile();
-        return { handle: h, name: file.name, text: await file.text() };
+        const text = await file.text();
+        const dirHandle = await maybePickDocumentDirectory(h, text);
+        return { handle: h, name: file.name, text, dirHandle };
+      }
+      // Dropped a folder: open the first markdown file inside and keep the directory for images.
+      if (h && h.kind === 'directory') {
+        for await (const entry of h.values()) {
+          if (entry.kind === 'file' && /\.(md|markdown|mdown|txt)$/i.test(entry.name)) {
+            const file = await entry.getFile();
+            return { handle: entry, name: file.name, text: await file.text(), dirHandle: h };
+          }
+        }
       }
     } catch { /* fall through */ }
   }
@@ -47,7 +75,7 @@ export async function fetchFileUrl(url) {
   let name = url.split('/').pop().split('?')[0].split('#')[0];
   try { name = decodeURIComponent(name); } catch { /* keep raw */ }
   name = name || 'Untitled.md';
-  return { handle: null, name, text };
+  return { handle: null, name, text, dirHandle: null };
 }
 
 async function ensureWritable(handle) {
