@@ -1,5 +1,6 @@
 import { createEditor } from '../editor/index.js';
 import * as files from './files.js';
+import { createLocalImageResolver } from './local-images.js';
 import { createDriveApi } from '../drive/api.js';
 import { openDriveDialog, saveToDriveDialog, confirmConflict, createDriveStatus, statusForError } from '../drive-ui/index.js';
 
@@ -13,7 +14,8 @@ const FILE_DRAFT_KEY = 'mdwe.draft.file'; // draft of a document that came from 
 const THEME_KEY = 'mdwe.theme';
 const AUTOSAVE_MS = 800;
 
-const state = { slot: null, loaded: false, drive: null, handle: null, name: 'Untitled.md', savedText: '', dirty: false, theme: 'light', source: false };
+const state = { slot: null, loaded: false, drive: null, handle: null, name: 'Untitled.md', savedText: '', dirty: false, theme: 'light', source: false, sourceUrl: null };
+const localImages = createLocalImageResolver(() => state.sourceUrl);
 let editor = null;
 let numHandle = null; // lock marking this tab's Untitled-N number as in use
 const NUM_RE = /^Untitled-(\d+)\.md$/i;
@@ -44,9 +46,11 @@ function applyTheme(t) {
   store.set({ [THEME_KEY]: t });
 }
 
-function loadDoc({ handle, name, text }, { keepDraft = false, drive = null } = {}) {
+function loadDoc({ handle, name, text, sourceUrl = null }, { keepDraft = false, drive = null } = {}) {
   const prevKey = draftKey();
+  localImages.revokeAll();
   state.loaded = true; state.drive = drive; state.handle = handle; state.name = name; state.savedText = text; state.dirty = false;
+  state.sourceUrl = sourceUrl || null; // file:// URL from ?src= so relative images resolve against that directory
   suppress = true;
   editor.setMarkdown(text);
   suppress = false;
@@ -235,7 +239,7 @@ async function init() {
     (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   document.documentElement.dataset.theme = theme; state.theme = theme;
 
-  editor = createEditor($('editor-host'), { markdown: '', onChange, theme });
+  editor = createEditor($('editor-host'), { markdown: '', onChange, theme, imageResolver: (src) => localImages.resolve(src) });
   if (editor.setPrintPage) editor.setPrintPage(readStoredPrintPage(localStorage));
   applyTheme(theme);
   driveStatus = createDriveStatus($('drive-status'));
@@ -296,7 +300,12 @@ async function init() {
   const fileDraft = await storeGet(FILE_DRAFT_KEY);
   const draft = untitledDraft || fileDraft;
   if (src) {
-    try { loadDoc(await files.fetchFileUrl(src), { keepDraft: true }); if (draft && draft.text) setStatus('Opened file. Your unsaved draft (' + (draft.name || 'Untitled.md') + ') is kept separately and will restore next time you open the editor.', 8000); }
+    try {
+      const doc = await files.fetchFileUrl(src);
+      // Only file:// sources get a resolvable directory for sibling/relative images (BUG-13).
+      loadDoc({ ...doc, sourceUrl: /^file:/i.test(src) ? src : null }, { keepDraft: true });
+      if (draft && draft.text) setStatus('Opened file. Your unsaved draft (' + (draft.name || 'Untitled.md') + ') is kept separately and will restore next time you open the editor.', 8000);
+    }
     catch (e) { setStatus('Could not read file (enable "Allow access to file URLs" for this extension): ' + e.message, 8000); }
   } else if (draft && draft.text) {
     suppress = true; editor.setMarkdown(draft.text); suppress = false;

@@ -36,7 +36,7 @@ for (const f of fixtures) {
       const A = src.split('\n'), B = p1.split('\n'); let n = 0;
       for (let i = 0; i < Math.max(A.length, B.length) && n < 25; i++) if (A[i] !== B[i]) { console.log(`   L${i + 1}: - ${JSON.stringify(A[i] ?? '')}\n         + ${JSON.stringify(B[i] ?? '')}`); n++; }
     }
-    // relative images (img/local.png) legitimately fail to load from chrome-extension:// origin -> see BUGS.md
+    // relative images (img/local.png) need a file:// document base (?src=); without it the imageResolver leaves them unloaded (no chrome-extension 404) -> see BUGS.md #13
     expect(errors.filter((e) => !/img\/local\.png|net::ERR_FILE_NOT_FOUND/.test(e))).toEqual([]);
     if (f.startsWith('known-')) { test.info().annotations.push({ type: 'known-issue', description: 'fixture marked known-* by Editor Dev; not asserted' }); return; }
     expect(structSame, 'doc(original) == doc(reparse(serialized))').toBe(true);

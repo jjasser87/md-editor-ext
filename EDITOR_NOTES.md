@@ -61,7 +61,7 @@ ed.isModified(); ed.markSaved(); ed.getWarnings(); ed.setSourceMode(bool); ed.is
 - `*[^1]*` (emphasis wrapping a footnote ref) drops the emphasis; a footnote def glued directly under a paragraph line gets a blank line between.
 - Front matter is preserved as a `Front matter` chip only when the doc starts with `---\nkey:`; other cases (`---` + text) are still hr.
 - Escape edge cases: `\` before a non-punctuation char loses its backslash (harmless). Structure-changing text is otherwise covered by the doc-structure test.
-- Relative images (`![](img/x.png)`) still fail to load from `chrome-extension://` (BUG-13, not editor-fixable); QA fixture 09 logs a `Failed to load resource` console.error for it that the QA filter (`img/local.png` in message text) cannot match — that test fails on the console-error assertion only.
+- Relative images (`![](img/x.png)`): with `?src=file://…` the page host resolves them against the document directory via TipTap `imageResolver` → `blob:` URLs (BUG-13 partial). Without a file:// document base they stay unloaded (no chrome-extension 404).
 - Bundle ~1.4 MB (lowlight `common`); could trim languages.
 - No table column resize.
 
