@@ -14,8 +14,8 @@ const FILE_DRAFT_KEY = 'mdwe.draft.file'; // draft of a document that came from 
 const THEME_KEY = 'mdwe.theme';
 const AUTOSAVE_MS = 800;
 
-const state = { slot: null, loaded: false, drive: null, handle: null, name: 'Untitled.md', savedText: '', dirty: false, theme: 'light', source: false, sourceUrl: null };
-const localImages = createLocalImageResolver(() => state.sourceUrl);
+const state = { slot: null, loaded: false, drive: null, handle: null, name: 'Untitled.md', savedText: '', dirty: false, theme: 'light', source: false, sourceUrl: null, dirHandle: null };
+const localImages = createLocalImageResolver(() => ({ sourceUrl: state.sourceUrl, dirHandle: state.dirHandle }));
 let editor = null;
 let numHandle = null; // lock marking this tab's Untitled-N number as in use
 const NUM_RE = /^Untitled-(\d+)\.md$/i;
@@ -46,11 +46,12 @@ function applyTheme(t) {
   store.set({ [THEME_KEY]: t });
 }
 
-function loadDoc({ handle, name, text, sourceUrl = null }, { keepDraft = false, drive = null } = {}) {
+function loadDoc({ handle, name, text, sourceUrl = null, dirHandle = null }, { keepDraft = false, drive = null } = {}) {
   const prevKey = draftKey();
   localImages.revokeAll();
   state.loaded = true; state.drive = drive; state.handle = handle; state.name = name; state.savedText = text; state.dirty = false;
   state.sourceUrl = sourceUrl || null; // file:// URL from ?src= so relative images resolve against that directory
+  state.dirHandle = dirHandle || null; // FSA directory for nested relative images after Open / drop
   suppress = true;
   editor.setMarkdown(text);
   suppress = false;
@@ -60,7 +61,9 @@ function loadDoc({ handle, name, text, sourceUrl = null }, { keepDraft = false, 
   renderTitle();
   driveStatus && driveStatus.set('idle');
   if (drive) setStatus('Opened ' + name + ' from Drive' + (drive.canEdit === false ? ' (read-only: use Save to Drive to save a copy)' : ''), 4000);
-  else setStatus(handle ? 'Opened ' + name : 'Opened ' + name + ' (read-only source: Ctrl+S will ask where to save)', handle ? 2500 : 6000);
+  else if (handle && dirHandle) setStatus('Opened ' + name + ' (local images from document folder)', 4000);
+  else if (handle) setStatus('Opened ' + name, 2500);
+  else setStatus('Opened ' + name + ' (read-only source: Ctrl+S will ask where to save)', 6000);
 }
 
 let dirtyTimer = null;
