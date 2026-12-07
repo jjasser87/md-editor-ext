@@ -113,11 +113,32 @@ for (const [name, md] of Object.entries({
   check(`raw verbatim: ${name}`, o === md, JSON.stringify(o));
   check(`raw stable: ${name}`, rt(o) === o);
 }
-{ // raw HTML must never become live DOM markup
+{ // Hostile HTML must never create live script/iframe/handlers; safe HTML should render as real DOM.
   editor.commands.setContent('<div onclick="x()"><script>window.__x=1</script></div>\n\nH<sub onmouseover=y()>2</sub><iframe src=x></iframe>\n', { contentType: 'markdown' });
   const live = editor.view.dom.querySelectorAll('script, iframe, object, embed, [onclick], [onmouseover], [onerror]');
   check('no live script/iframe/on* in DOM', live.length === 0, editor.view.dom.innerHTML);
-  check('raw chips present', !!document.querySelector('.mdx-raw'));
+  check('raw nodes present', !!document.querySelector('.mdx-raw'));
+  check('hostile sub still renders as <sub> without handlers', !!editor.view.dom.querySelector('.mdx-raw-rendered sub') && !editor.view.dom.querySelector('sub[onmouseover]'));
+
+  const tableMd = '<table>\n<thead><tr><th>Name</th><th>Qty</th></tr></thead>\n<tbody><tr><td>Seaside Way Monster</td><td>3</td></tr></tbody>\n</table>\n';
+  check('HTML table renders as real <table> DOM', (() => {
+    docOf(tableMd);
+    const tbl = editor.view.dom.querySelector('.mdx-raw-rendered table');
+    return !!tbl && tbl.textContent.includes('Seaside Way Monster') && tbl.querySelectorAll('th').length === 2;
+  })(), editor.view.dom.innerHTML.slice(0, 500));
+  check('HTML table source round-trips verbatim', rt(tableMd) === tableMd, JSON.stringify(rt(tableMd)));
+  check('inline <sub>/<kbd> render as elements', (() => {
+    docOf('H<sub>2</sub>O and <kbd>Ctrl</kbd>\n');
+    const pm = editor.view.dom;
+    return !!pm.querySelector('.mdx-raw-rendered sub') && pm.querySelector('sub')?.textContent === '2'
+      && !!pm.querySelector('.mdx-raw-rendered kbd') && pm.querySelector('kbd')?.textContent === 'Ctrl'
+      && !pm.querySelector('.mdx-raw-text');
+  })());
+  check('HTML comments stay escaped chips (not rendered)', (() => {
+    docOf('<!-- keep me -->\n\ntext\n');
+    const chip = document.querySelector('.mdx-raw-comment');
+    return !!chip && !chip.classList.contains('mdx-raw-rendered') && chip.textContent.includes('<!-- keep me -->');
+  })());
 }
 
 // ---- Mermaid + math (nodes, delimiters, false positives) ------------------------------------------------------
