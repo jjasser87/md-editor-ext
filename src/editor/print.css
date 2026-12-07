@@ -94,10 +94,24 @@
   .ProseMirror ul[data-type="taskList"] > li > label { pointer-events: none; }
   .ProseMirror ul[data-type="taskList"] > li input[type="checkbox"] { display: inline-block !important; pointer-events: none; appearance: auto; width: 1em; height: 1em; accent-color: #1f2328; }
 
-  /* ---- 9. raw chips: verbatim text, subtle monospace ---- */
-  .ProseMirror .mdx-raw-block { border: 0 !important; border-left: 2px solid var(--mdx-border) !important; border-radius: 0 !important; padding: 2px 10px !important; background: var(--mdx-code-bg) !important; break-inside: avoid; }
-  .ProseMirror .mdx-raw-block .mdx-raw-text { overflow: visible !important; font-size: 9pt !important; color: var(--mdx-code-fg); }
-  .ProseMirror .mdx-raw-inline { border: 0 !important; background: var(--mdx-code-bg) !important; color: var(--mdx-code-fg) !important; padding: 0 .2em !important; }
+  /* ---- 9. raw chips vs rendered HTML ---- */
+  /* Comments / footnotes / front matter / unsanitizable HTML: subtle monospace chip */
+  .ProseMirror .mdx-raw-block:not(.mdx-raw-rendered) { border: 0 !important; border-left: 2px solid var(--mdx-border) !important; border-radius: 0 !important; padding: 2px 10px !important; background: var(--mdx-code-bg) !important; break-inside: avoid; }
+  .ProseMirror .mdx-raw-block:not(.mdx-raw-rendered) .mdx-raw-text { overflow: visible !important; font-size: 9pt !important; color: var(--mdx-code-fg); }
+  .ProseMirror .mdx-raw-inline:not(.mdx-raw-rendered) { border: 0 !important; background: var(--mdx-code-bg) !important; color: var(--mdx-code-fg) !important; padding: 0 .2em !important; }
+  /* Sanitized HTML (tables, lists, …): print as normal document content — same table rules as TipTap tables above */
+  .ProseMirror .mdx-raw-rendered { border: 0 !important; background: none !important; padding: 0 !important; color: inherit !important; font: inherit !important; break-inside: avoid; }
+  .ProseMirror .mdx-raw-rendered .mdx-html-render { overflow: visible !important; color: inherit; font: inherit; white-space: normal; }
+  .ProseMirror .mdx-html-render .tableWrapper,
+  .ProseMirror .mdx-html-render table { width: 100% !important; min-width: 0 !important; max-width: 100% !important; table-layout: fixed !important; overflow: visible !important; }
+  .ProseMirror .mdx-html-render th,
+  .ProseMirror .mdx-html-render td { min-width: 0 !important; max-width: 100% !important; width: auto !important; overflow: visible !important; word-break: break-word; overflow-wrap: anywhere !important; }
+  .ProseMirror .mdx-html-render th { background: var(--mdx-th-bg) !important; }
+  .ProseMirror .mdx-html-render tr,
+  .ProseMirror .mdx-html-render th,
+  .ProseMirror .mdx-html-render td { break-inside: avoid; page-break-inside: avoid; }
+  .ProseMirror .mdx-html-render img { max-width: 100% !important; height: auto; break-inside: avoid; }
+  .ProseMirror .mdx-html-render details { break-inside: avoid; }
 
   /* ---- 10. mermaid + math ---- */
   .ProseMirror div.mdx-node { border: 0 !important; border-radius: 0 !important; background: none !important; break-inside: avoid; page-break-inside: avoid; }

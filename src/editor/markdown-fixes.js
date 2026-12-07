@@ -1,10 +1,11 @@
 // Markdown <-> ProseMirror fidelity layer on top of @tiptap/markdown (BUG-9 escapes/autolinks, BUG-10 raw HTML / footnotes).
-// Everything here is pure JS bundled by Vite: no eval, no inline script, and raw HTML is NEVER injected as markup
-// (raw nodes render their source as escaped *text* inside read-only chips).
-import { Node, Extension, mergeAttributes } from '@tiptap/core';
+// Raw source is stored verbatim on atom nodes. kind=html is shown as DOMPurify-sanitized markup (tables, lists, …);
+// comments / footnotes / front matter (and HTML that sanitizes to nothing) stay escaped read-only chips.
+import { Node, Extension } from '@tiptap/core';
 import { Markdown } from '@tiptap/markdown';
 import { Link } from '@tiptap/extension-link';
 import { mathDelimiterIndexes } from './math-syntax.js';
+import { sanitizeTrustedHtml, hasRenderableHtml } from './html-sanitize.js';
 
 // ------------------------------------------------------------------------------------------------
 // Text escaping (serializer side)
@@ -125,9 +126,89 @@ const kindOfHtml = (raw) => (/^\s*<!--/.test(raw) ? 'comment' : 'html');
 // Inline tags TipTap already maps to real marks/nodes (handled by @tiptap/markdown as before); everything else is preserved raw.
 const NATIVE_INLINE = new Set(['br', 'em', 'i', 'strong', 'b', 's', 'del', 'strike', 'code']);
 const WARN_INLINE = new Set([...NATIVE_INLINE].filter((t) => t !== 'br'));
+const VOID_INLINE = new Set(['br', 'hr', 'img', 'wbr', 'col']);
 const INLINE_TAG = /^<(\/?)([A-Za-z][A-Za-z0-9-]*)(?:\s+[A-Za-z_:][\w:.-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?>/;
 const FN_DEF = /^\[\^[^\]\s]+\]:[^\n]*(?:\n(?:[ \t]{4,}[^\n]*|\[\^[^\]\s]+\]:[^\n]*|[ \t]*(?=\n[ \t]{4,})))*/;
 const FRONT = /^---[ \t]*\n(?=[ \t]*[\w-]+[ \t]*:)(?:[\s\S]*?\n)?(?:---|\.\.\.)[ \t]*(?:\n|$)/;
+
+/** Prefer a full `<tag>…</tag>` match so `<sub>2</sub>` is one node (and can render), not open/close chips. */
+function matchInlineHtmlToken(src) {
+  const m = INLINE_TAG.exec(src);
+  if (!m || NATIVE_INLINE.has(m[2].toLowerCase())) return undefined;
+  const tag = m[2];
+  const lower = tag.toLowerCase();
+  if (m[1] || /\/\s*>$/.test(m[0]) || VOID_INLINE.has(lower)) {
+    return { type: 'rawInline', kind: 'html', raw: m[0], text: m[0] };
+  }
+  const full = new RegExp(`^<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}\\s*>`, 'i').exec(src);
+  if (full) return { type: 'rawInline', kind: 'html', raw: full[0], text: full[0] };
+  return { type: 'rawInline', kind: 'html', raw: m[0], text: m[0] };
+}
+
+/** Build a read-only chip (escaped text) OR a sanitized HTML host for kind=html. */
+function makeRawView({ node, inline }) {
+  const kind = node.attrs.kind || 'html';
+  const raw = String(node.attrs.raw ?? '');
+  const dom = document.createElement(inline ? 'span' : 'div');
+  dom.className = `mdx-raw mdx-raw-${inline ? 'inline' : 'block'} mdx-raw-${kind}`;
+  dom.setAttribute(inline ? 'data-mdx-raw-inline' : 'data-mdx-raw-block', '');
+  dom.setAttribute('data-mdx-kind', kind);
+  dom.setAttribute('contenteditable', 'false');
+  if (inline) dom.title = `${LABELS[kind] || 'Raw'} (read-only)`;
+
+  const fillChip = () => {
+    dom.classList.remove('mdx-raw-rendered');
+    dom.replaceChildren();
+    if (!inline) {
+      const label = document.createElement('span');
+      label.className = 'mdx-raw-label';
+      label.textContent = `${LABELS[kind] || 'Raw'} (read-only)`;
+      const pre = document.createElement('pre');
+      pre.className = 'mdx-raw-text';
+      pre.textContent = raw; // escaped text only
+      dom.append(label, pre);
+    } else {
+      dom.textContent = raw;
+    }
+  };
+
+  const fillRendered = (clean) => {
+    dom.classList.add('mdx-raw-rendered');
+    dom.replaceChildren();
+    const box = document.createElement(inline ? 'span' : 'div');
+    box.className = 'mdx-html-render';
+    box.innerHTML = clean; // DOMPurify output only
+    dom.append(box);
+  };
+
+  const paint = (n) => {
+    const k = n.attrs.kind || 'html';
+    const r = String(n.attrs.raw ?? '');
+    dom.className = `mdx-raw mdx-raw-${inline ? 'inline' : 'block'} mdx-raw-${k}`;
+    dom.setAttribute('data-mdx-kind', k);
+    if (k === 'html') {
+      const clean = sanitizeTrustedHtml(r);
+      if (hasRenderableHtml(clean)) { fillRendered(clean); return; }
+    }
+    fillChip();
+  };
+
+  paint(node);
+
+  return {
+    dom,
+    update(updated) {
+      if (updated.type.name !== (inline ? 'rawInline' : 'rawBlock')) return false;
+      paint(updated);
+      return true;
+    },
+    selectNode() { dom.classList.add('ProseMirror-selectednode'); },
+    deselectNode() { dom.classList.remove('ProseMirror-selectednode'); },
+    // Ignore browser DOM mutations inside sanitized HTML; let native details/links work.
+    ignoreMutation: () => true,
+    stopEvent: (e) => e.type === 'dragstart',
+  };
+}
 
 export const RawBlock = Node.create({
   name: 'rawBlock',
@@ -139,13 +220,17 @@ export const RawBlock = Node.create({
     return [{ tag: 'div[data-mdx-raw-block]', getAttrs: (el) => ({ raw: el.getAttribute('data-mdx-raw') || '', kind: el.getAttribute('data-mdx-kind') || 'html' }) }];
   },
   renderHTML({ node }) {
+    // Clipboard / getHTML() only; the live editor uses the node view (sanitized DOM or chip).
     const { raw, kind } = node.attrs;
     return ['div', {
       class: `mdx-raw mdx-raw-block mdx-raw-${kind}`, 'data-mdx-raw-block': '', 'data-mdx-raw': raw, 'data-mdx-kind': kind,
       contenteditable: 'false',
-    }, ['span', { class: 'mdx-raw-label' }, `${LABELS[kind] || 'Raw'} (read-only)`], ['pre', { class: 'mdx-raw-text' }, raw]]; // text nodes only
+    }, ['span', { class: 'mdx-raw-label' }, `${LABELS[kind] || 'Raw'} (read-only)`], ['pre', { class: 'mdx-raw-text' }, raw]];
   },
   renderText: ({ node }) => node.attrs.raw,
+  addNodeView() {
+    return ({ node }) => makeRawView({ node, inline: false });
+  },
   markdownTokenName: 'rawBlock',
   markdownTokenizer: {
     name: 'rawBlock',
@@ -177,9 +262,12 @@ export const RawInline = Node.create({
     return ['span', {
       class: `mdx-raw mdx-raw-inline mdx-raw-${kind}`, 'data-mdx-raw-inline': '', 'data-mdx-raw': raw, 'data-mdx-kind': kind,
       contenteditable: 'false', title: `${LABELS[kind] || 'Raw'} (read-only)`,
-    }, raw]; // escaped text, never markup
+    }, raw];
   },
   renderText: ({ node }) => node.attrs.raw,
+  addNodeView() {
+    return ({ node }) => makeRawView({ node, inline: true });
+  },
   markdownTokenName: 'rawInline',
   markdownTokenizer: {
     name: 'rawInline',
@@ -192,8 +280,7 @@ export const RawInline = Node.create({
         return undefined;
       }
       if (src.startsWith('<!--') && (m = /^<!--[\s\S]*?-->/.exec(src))) return { type: 'rawInline', kind: 'comment', raw: m[0], text: m[0] };
-      if ((m = INLINE_TAG.exec(src)) && !NATIVE_INLINE.has(m[2].toLowerCase())) return { type: 'rawInline', kind: 'html', raw: m[0], text: m[0] };
-      return undefined;
+      return matchInlineHtmlToken(src);
     },
   },
   parseMarkdown: (token, h) => h.createNode('rawInline', { raw: token.text ?? '', kind: token.kind || 'html' }),

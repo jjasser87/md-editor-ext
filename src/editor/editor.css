@@ -136,9 +136,9 @@
 .ProseMirror ul[data-type="taskList"] > li[data-checked="true"] > div { color: var(--mdx-muted); text-decoration: line-through; }
 .ProseMirror ul[data-type="taskList"] > li input[type="checkbox"] { cursor: pointer; margin: 0; accent-color: var(--mdx-accent); }
 
-/* raw HTML / footnote / front-matter chips (read-only; content is shown as escaped text, never rendered) */
+/* raw HTML / footnote / front-matter: kind=html renders sanitized DOM; other kinds stay escaped chips */
 .ProseMirror .mdx-raw { cursor: default; }
-.ProseMirror .mdx-raw-block {
+.ProseMirror .mdx-raw-block:not(.mdx-raw-rendered) {
   position: relative; margin: 0 0 1em; padding: 6px 12px 8px; border: 1px dashed var(--mdx-border); border-radius: 6px;
   background: var(--mdx-code-bg); color: var(--mdx-muted);
 }
@@ -150,7 +150,7 @@
   margin: 0; padding: 0; background: none; color: var(--mdx-code-fg); overflow: auto; white-space: pre-wrap; word-break: break-word;
   font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
-.ProseMirror .mdx-raw-inline {
+.ProseMirror .mdx-raw-inline:not(.mdx-raw-rendered) {
   display: inline; padding: .05em .35em; border: 1px dashed var(--mdx-border); border-radius: 4px; background: var(--mdx-code-bg);
   color: var(--mdx-muted); white-space: pre-wrap; word-break: break-word;
   font: .82em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -158,6 +158,28 @@
 .ProseMirror .mdx-raw-inline.mdx-raw-footnote { color: var(--mdx-accent); border-style: solid; }
 .ProseMirror .mdx-raw-block.mdx-raw-footnote .mdx-raw-text { color: var(--mdx-fg); }
 .ProseMirror .mdx-raw.ProseMirror-selectednode { outline: 2px solid var(--mdx-accent); outline-offset: 1px; }
+
+/* Sanitized HTML blocks/inlines: look like normal document content (also used by print.css) */
+.ProseMirror .mdx-raw-rendered {
+  margin: 0 0 1em; padding: 0; border: 0; background: none; color: inherit;
+  font: inherit; white-space: normal; word-break: normal;
+}
+.ProseMirror .mdx-raw-inline.mdx-raw-rendered {
+  display: inline; margin: 0; padding: 0; vertical-align: baseline;
+}
+.ProseMirror .mdx-html-render { display: contents; } /* children participate in surrounding layout */
+.ProseMirror .mdx-raw-block.mdx-raw-rendered .mdx-html-render { display: block; }
+.ProseMirror .mdx-html-render table {
+  border-collapse: collapse; margin: 0 0 1em; width: max-content; max-width: 100%; table-layout: fixed; overflow: hidden;
+}
+.ProseMirror .mdx-html-render th,
+.ProseMirror .mdx-html-render td {
+  border: 1px solid var(--mdx-border); padding: 6px 12px; min-width: 80px; vertical-align: top;
+}
+.ProseMirror .mdx-html-render th { background: var(--mdx-th-bg); font-weight: 600; text-align: left; }
+.ProseMirror .mdx-html-render img { max-width: 100%; height: auto; }
+.ProseMirror .mdx-html-render details { margin: 0 0 1em; }
+.ProseMirror .mdx-html-render summary { cursor: pointer; font-weight: 600; }
 
 /* tables */
 .ProseMirror table { border-collapse: collapse; margin: 0 0 1em; width: max-content; max-width: 100%; table-layout: fixed; overflow: hidden; }
